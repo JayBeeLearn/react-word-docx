@@ -62,7 +62,7 @@ const DEMO_BLOCKS: Block[] = [
     type: "ol",
     li: [
       "Install the package: npm install react-word-docx docx",
-      "Import downloadDocx from the module",
+      "Import downloadDocx from the module \n (A) test \t(B)  Another Test \t (C) Final",
       "Pass your Block array and a filename",
       "The browser downloads the .docx automatically",
     ],
@@ -166,17 +166,31 @@ const DEMO_BLOCKS: Block[] = [
 
 // ─── Watermark Presets ────────────────────────────────────────────────────────
 
-type WatermarkPreset = "none" | "draft" | "confidential" | "custom-text" | "image";
+type WatermarkPreset =
+  | "none"
+  | "draft"
+  | "confidential"
+  | "custom-text"
+  | "image";
 
 const WATERMARK_PRESETS: Record<
   WatermarkPreset,
   { label: string; options: WatermarkOptions | undefined }
 > = {
-  none:         { label: "None",                options: undefined },
-  draft:        { label: "Text — DRAFT",        options: { text: "DRAFT",        color: "#C0C0C0", fontSize: 72 } },
-  confidential: { label: "Text — CONFIDENTIAL", options: { text: "CONFIDENTIAL", color: "#FFB3B3", fontSize: 54 } },
-  "custom-text":{ label: "Text — custom",       options: { text: "SAMPLE",       color: "#B3D4FF", fontSize: 64 } },
-  image:        {
+  none: { label: "None", options: undefined },
+  draft: {
+    label: "Text — DRAFT",
+    options: { text: "DRAFT", color: "#C0C0C0", fontSize: 72 },
+  },
+  confidential: {
+    label: "Text — CONFIDENTIAL",
+    options: { text: "CONFIDENTIAL", color: "#FFB3B3", fontSize: 54 },
+  },
+  "custom-text": {
+    label: "Text — custom",
+    options: { text: "SAMPLE", color: "#B3D4FF", fontSize: 64 },
+  },
+  image: {
     label: "Image (placeholder)",
     options: {
       image: "https://placehold.co/300x200/E8E8E8/AAAAAA/png?text=WATERMARK",
@@ -190,8 +204,8 @@ const WATERMARK_PRESETS: Record<
 
 export default function App() {
   const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState<string | null>(null);
-  const [preset, setPreset]   = useState<WatermarkPreset>("draft");
+  const [error, setError] = useState<string | null>(null);
+  const [preset, setPreset] = useState<WatermarkPreset>("draft");
 
   async function handleDownload() {
     setLoading(true);
@@ -226,8 +240,8 @@ export default function App() {
                 value={key}
                 checked={preset === key}
                 onChange={() => setPreset(key)}
-              />
-              {" "}{WATERMARK_PRESETS[key].label}
+              />{" "}
+              {WATERMARK_PRESETS[key].label}
             </label>
           ))}
         </div>
@@ -244,7 +258,11 @@ export default function App() {
       <button
         onClick={handleDownload}
         disabled={loading}
-        style={loading ? { ...styles.button, ...styles.buttonDisabled } : styles.button}
+        style={
+          loading
+            ? { ...styles.button, ...styles.buttonDisabled }
+            : styles.button
+        }
       >
         {loading ? "Generating…" : "Download Demo .docx"}
       </button>

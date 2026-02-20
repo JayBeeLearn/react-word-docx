@@ -27,6 +27,7 @@ import {
   Table,
   TableCell,
   TableRow,
+  Tab,
   TextRun,
   UnderlineType,
   VerticalPositionAlign,
@@ -81,6 +82,14 @@ export interface WatermarkOptions {
    * @default 72
    */
   fontSize?: number;
+
+  /**
+   * Orientation of the text watermark.
+   * - `"diagonal"` — rotated −45° across the page (like a real Word watermark).
+   * - `"horizontal"` — flat across the centre of the page.
+   * @default "diagonal"
+   */
+  orientation?: "diagonal" | "horizontal";
 
   /**
    * URL or base64 data URI of an image to float behind every page.
@@ -342,6 +351,44 @@ function buildParagraph(block: Block): Paragraph {
   });
 }
 
+/**
+ * Split a list item string on `\n` and `\t` into multiple TextRuns:
+ * - `\n` inserts a soft line break (`<w:br/>`, Word's Shift+Enter) so the
+ *   numbering is NOT broken.
+ * - `\t` inserts a proper `<w:tab/>` element, giving a wider space (jumps to
+ *   the next tab stop) rather than just a regular space.
+ */
+function makeListItemRuns(item: string, block: Block): TextRun[] {
+  const baseProps = {
+    font: block.font ?? DEFAULT_FONT,
+    size: block.fontSize ? block.fontSize * 2 : DEFAULT_SIZE_HP,
+    bold: block.bold,
+    italics: block.italic,
+    underline: block.underline ? { type: UnderlineType.SINGLE } : undefined,
+    color: normalizeColor(block.color),
+  };
+
+  const runs: TextRun[] = [];
+
+  item.split("\n").forEach((line, lineIndex) => {
+    const parts = line.split("\t");
+    parts.forEach((part, partIndex) => {
+      runs.push(
+        new TextRun({
+          ...baseProps,
+          text: part,
+          break: lineIndex > 0 && partIndex === 0 ? 1 : undefined,
+        })
+      );
+      if (partIndex < parts.length - 1) {
+        runs.push(new TextRun({ children: [new Tab()] }));
+      }
+    });
+  });
+
+  return runs;
+}
+
 /** Build one Paragraph per list item with the correct numbering reference. */
 function buildListItems(block: Block, listType: "ol" | "ul"): Paragraph[] {
   const ref = listType === "ol" ? OL_REF : UL_REF;
@@ -350,7 +397,7 @@ function buildListItems(block: Block, listType: "ol" | "ul"): Paragraph[] {
       new Paragraph({
         numbering: { reference: ref, level: 0 },
         spacing: LIST_SPACING,
-        children: [makeTextRun(item, block)],
+        children: makeListItemRuns(item, block),
       })
   );
 }
@@ -475,6 +522,62 @@ function buildPageBreak(): Paragraph {
 // ─── Watermark Builders ───────────────────────────────────────────────────────
 
 /**
+ * Render a text watermark on an HTML Canvas and return a PNG data URI.
+ * Returns `null` in non-browser environments (Canvas API unavailable).
+ *
+ * The canvas is sized to fit the text without clipping after rotation.
+ * For diagonal orientation the text is rotated −45°; for horizontal it
+ * is drawn flat.  A low global-alpha (~0.25) gives the semi-transparent
+ * appearance expected of a real watermark.
+ */
+function renderTextAsWatermarkImage(
+  text: string,
+  hexColor: string,  // e.g. "C0C0C0"  (no leading #)
+  fontSize: number,
+  diagonal: boolean
+): string | null {
+  if (typeof document === "undefined") return null;
+
+  const canvas = document.createElement("canvas");
+  const probCtx = canvas.getContext("2d");
+  if (!probCtx) return null;
+
+  const fontStr = `bold ${fontSize}px Arial`;
+  probCtx.font = fontStr;
+  const textW = probCtx.measureText(text).width;
+  const textH = fontSize * 1.2; // approximate cap-height + descender
+
+  let cw: number;
+  let ch: number;
+  if (diagonal) {
+    // Bounding box of text rotated 45° — add generous padding so no clipping.
+    const diag = Math.ceil(Math.sqrt(textW * textW + textH * textH));
+    cw = ch = diag + fontSize * 2;
+  } else {
+    cw = Math.ceil(textW) + fontSize * 2;
+    ch = Math.ceil(textH) + fontSize * 2;
+  }
+
+  canvas.width  = cw;
+  canvas.height = ch;
+
+  const ctx = canvas.getContext("2d")!;
+  ctx.font        = fontStr; // re-apply after resize (resize clears state)
+  ctx.fillStyle   = `#${hexColor}`;
+  ctx.globalAlpha = 0.25;
+  ctx.textAlign   = "center";
+  ctx.textBaseline = "middle";
+
+  ctx.save();
+  ctx.translate(cw / 2, ch / 2);
+  if (diagonal) ctx.rotate(-Math.PI / 4); // −45°
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+
+  return canvas.toDataURL("image/png");
+}
+
+/**
  * Fetch / decode raw image data and return a floating ImageRun Paragraph
  * positioned at the centre of every page, drawn behind the main content.
  */
@@ -543,22 +646,41 @@ async function buildWatermarkHeader(
   const children: (Paragraph | Table)[] = [];
 
   // ── Text watermark ─────────────────────────────────────────────────────────
+  // Render the text onto a Canvas and float it behind the page content so it
+  // looks like a real Word watermark rather than a header line.
+  // Falls back to a centred header paragraph in SSR environments.
   if (wm.text) {
-    children.push(
-      new Paragraph({
-        // Push the text into the vertical middle of the header area.
-        alignment: AlignmentType.CENTER,
-        spacing: { before: 2880, after: 0 }, // ~2 inches from top in twips
-        children: [
-          new TextRun({
-            text: wm.text,
-            color: normalizeColor(wm.color) ?? "C0C0C0",
-            size: (wm.fontSize ?? 72) * 2, // half-points
-            bold: true,
-          }),
-        ],
-      })
-    );
+    const diagonal = (wm.orientation ?? "diagonal") === "diagonal";
+    const hexColor = normalizeColor(wm.color) ?? "C0C0C0";
+    const dataUri  = renderTextAsWatermarkImage(wm.text, hexColor, wm.fontSize ?? 72, diagonal);
+
+    if (dataUri) {
+      // Browser path — floating image drawn behind the page content.
+      const defaultW = diagonal ? 450 : 500;
+      const defaultH = diagonal ? 450 : 130;
+      const para = await buildWatermarkImageParagraph({
+        image:       dataUri,
+        imageWidth:  wm.imageWidth  ?? defaultW,
+        imageHeight: wm.imageHeight ?? defaultH,
+      });
+      if (para) children.push(para);
+    } else {
+      // SSR fallback — centred text in the header area.
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 2880, after: 0 },
+          children: [
+            new TextRun({
+              text:  wm.text,
+              color: hexColor,
+              size:  (wm.fontSize ?? 72) * 2,
+              bold:  true,
+            }),
+          ],
+        })
+      );
+    }
   }
 
   // ── Image watermark ────────────────────────────────────────────────────────
