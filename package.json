@@ -1,0 +1,46 @@
+{
+  "name": "react-word-docx",
+  "version": "1.0.1",
+  "description": "Convert a simple JSON Block Schema into a native .docx file from any React / browser app.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "type-check": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "react": ">=17.0.0",
+    "react-dom": ">=17.0.0"
+  },
+  "dependencies": {
+    "docx": "^9.5.3"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^5.1.4",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "typescript": "^5.4.0",
+    "vite": "^7.3.1"
+  },
+  "keywords": [
+    "docx",
+    "word",
+    "react",
+    "typescript",
+    "document",
+    "export"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JayBeeLearn/react-word-docx"
+  }
+}

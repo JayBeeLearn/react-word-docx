@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm install:*)",
+      "Bash(npx tsc:*)",
+      "Bash(head:*)",
+      "Bash(npx vite build:*)"
+    ]
+  }
+}
